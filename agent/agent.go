@@ -190,6 +190,45 @@ func (a *Agent) SetTools(t []Tool) {
 // SetSystemPrompt replaces the system prompt for future turns.
 func (a *Agent) SetSystemPrompt(s string) { a.mu.Lock(); a.ctx.SystemPrompt = s; a.mu.Unlock() }
 
+// AppendMessages adds messages to the transcript without starting a run. It fails while a run
+// is active; use Steer or FollowUp then.
+func (a *Agent) AppendMessages(msgs ...Message) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.streaming {
+		return ErrBusy
+	}
+	a.ctx.Messages = append(a.ctx.Messages, msgs...)
+	return nil
+}
+
+// SetThinkingLevel changes the thinking level for future runs.
+func (a *Agent) SetThinkingLevel(l ThinkingLevel) {
+	a.mu.Lock()
+	a.opts.ThinkingLevel = l
+	a.mu.Unlock()
+}
+
+// ThinkingLevel returns the current thinking level.
+func (a *Agent) ThinkingLevel() ThinkingLevel {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.opts.ThinkingLevel
+}
+
+// Model returns the current model.
+func (a *Agent) Model() provider.LanguageModel { a.mu.Lock(); defer a.mu.Unlock(); return a.opts.Model }
+
+// SystemPrompt returns the current system prompt.
+func (a *Agent) SystemPrompt() string { a.mu.Lock(); defer a.mu.Unlock(); return a.ctx.SystemPrompt }
+
+// Tools returns the current executable tools.
+func (a *Agent) Tools() []Tool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]Tool(nil), a.ctx.Tools...)
+}
+
 // Reset clears the transcript, queues and error state.
 func (a *Agent) Reset() {
 	a.mu.Lock()

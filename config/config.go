@@ -54,6 +54,42 @@ type Config struct {
 	ToolExecution      string   `json:"toolExecution,omitempty"` // parallel | sequential
 	SteeringMode       string   `json:"steeringMode,omitempty"`  // one-at-a-time | all
 	FollowUpMode       string   `json:"followUpMode,omitempty"`
+
+	// Extensions are extra process extensions: a path (file or directory) or an object
+	// {"name", "command", "args", "env"}. Project-level entries load only for trusted projects.
+	Extensions []ExtensionEntry `json:"extensions,omitempty"`
+	// DisabledExtensions names extensions (compiled-in or discovered) not to load.
+	DisabledExtensions []string `json:"disabledExtensions,omitempty"`
+	// TrustedProjects lists project roots whose .gopi/extensions and config extensions may run.
+	// Only read from the global config.
+	TrustedProjects []string `json:"trustedProjects,omitempty"`
+}
+
+// ExtensionEntry is a path or an explicit command.
+type ExtensionEntry struct {
+	Path    string            `json:"path,omitempty"`
+	Name    string            `json:"name,omitempty"`
+	Command string            `json:"command,omitempty"`
+	Args    []string          `json:"args,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+}
+
+// UnmarshalJSON accepts "path" or {...}.
+func (e *ExtensionEntry) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		e.Path = s
+		return nil
+	}
+	type plain ExtensionEntry
+	return json.Unmarshal(b, (*plain)(e))
+}
+
+// Layers holds the config files separately so callers can apply trust rules.
+type Layers struct {
+	Global, Project         Config
+	GlobalPath, ProjectPath string
+	Loaded                  []string
 }
 
 // AgentDir is the global config directory (GOPI_DIR or ~/.gopi).
@@ -68,25 +104,67 @@ func AgentDir() string {
 	return filepath.Join(home, ".gopi")
 }
 
-// Load merges the global and project config files with environment overrides.
-func Load(cwd string) (Config, []string, error) {
-	var c Config
-	var loaded []string
-	for _, p := range []string{filepath.Join(AgentDir(), "config.json"), filepath.Join(cwd, ".gopi", "config.json")} {
+// LoadLayers reads the global and project config files without merging.
+func LoadLayers(cwd string) (Layers, error) {
+	l := Layers{GlobalPath: filepath.Join(AgentDir(), "config.json"), ProjectPath: filepath.Join(cwd, ".gopi", "config.json")}
+	for i, p := range []string{l.GlobalPath, l.ProjectPath} {
 		b, err := os.ReadFile(p)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return c, loaded, err
+			return l, err
 		}
 		var layer Config
 		if err := json.Unmarshal(b, &layer); err != nil {
-			return c, loaded, fmt.Errorf("%s: %w", p, err)
+			return l, fmt.Errorf("%s: %w", p, err)
 		}
-		c.Merge(layer)
-		loaded = append(loaded, p)
+		if i == 0 {
+			l.Global = layer
+		} else {
+			layer.TrustedProjects = nil // a project cannot trust itself
+			l.Project = layer
+		}
+		l.Loaded = append(l.Loaded, p)
 	}
+	return l, nil
+}
+
+// IsTrusted reports whether cwd is inside a project listed in the global trustedProjects.
+func (l Layers) IsTrusted(cwd string) bool {
+	abs, _ := filepath.Abs(cwd)
+	for _, t := range l.Global.TrustedProjects {
+		t, _ = filepath.Abs(expandHome(t))
+		if abs == t || strings.HasPrefix(abs, t+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+func expandHome(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		if h, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(h, strings.TrimPrefix(p, "~"))
+		}
+	}
+	return p
+}
+
+// Load merges the global and project config files with environment overrides. Project-level
+// extensions are kept only when trusted is true.
+func Load(cwd string, trusted bool) (Config, Layers, error) {
+	l, err := LoadLayers(cwd)
+	if err != nil {
+		return Config{}, l, err
+	}
+	var c Config
+	c.Merge(l.Global)
+	proj := l.Project
+	if !trusted {
+		proj.Extensions = nil
+	}
+	c.Merge(proj)
 	env := Config{
 		Provider:      os.Getenv("GOPI_PROVIDER"),
 		Model:         os.Getenv("GOPI_MODEL"),
@@ -94,7 +172,8 @@ func Load(cwd string) (Config, []string, error) {
 		ThinkingLevel: os.Getenv("GOPI_THINKING"),
 	}
 	c.Merge(env)
-	return c, loaded, nil
+	c.TrustedProjects = l.Global.TrustedProjects
+	return c, l, nil
 }
 
 // Merge overlays non-zero fields of o onto c. Maps are merged key by key.
@@ -131,6 +210,8 @@ func (c *Config) Merge(o Config) {
 	if o.Tools != nil {
 		c.Tools = o.Tools
 	}
+	c.Extensions = append(c.Extensions, o.Extensions...)
+	c.DisabledExtensions = append(c.DisabledExtensions, o.DisabledExtensions...)
 	for k, v := range o.Headers {
 		if c.Headers == nil {
 			c.Headers = map[string]string{}
