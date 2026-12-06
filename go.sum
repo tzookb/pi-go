@@ -1,0 +1,6 @@
+github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA=
+github.com/coder/websocket v1.8.15/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
+github.com/zendev-sh/goai v0.11.0 h1:nM/f8CtBEyiLeZCicZA9QlTQTc9rMUV8aO5eM2dsDJc=
+github.com/zendev-sh/goai v0.11.0/go.mod h1:XWwqj/6Umqhz71GtC0dl8FmKEm+N0wBvxyoyoY3Pnmg=
+go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
+go.uber.org/goleak v1.3.0/go.mod h1:CoHD4mav9JJNrW/WLlf7HGZPjdw8EucARQHekz1X6bE=

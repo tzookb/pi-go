@@ -1,0 +1,13 @@
+{
+  "provider": "anthropic",
+  "model": "<model-id>",
+  "apiKeyEnv": "ANTHROPIC_API_KEY",
+  "maxOutputTokens": 16000,
+  "thinkingLevel": "off",
+  "thinking": {
+    "low": {"thinking": {"type": "enabled", "budgetTokens": 2048}},
+    "medium": {"thinking": {"type": "enabled", "budgetTokens": 8192}},
+    "high": {"thinking": {"type": "enabled", "budgetTokens": 24000}}
+  },
+  "tools": ["read", "bash", "edit", "write"]
+}
