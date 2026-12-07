@@ -364,6 +364,9 @@ func prepareCall(ctx context.Context, c *Context, msg Message, tc ToolCall, cfg 
 			o.result.Terminate = r.Terminate
 			return prepared{}, o
 		}
+		if r != nil && r.Args != nil {
+			args = r.Args
+		}
 	}
 	return prepared{call: tc, tool: tool, args: args}, nil
 }

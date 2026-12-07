@@ -49,8 +49,8 @@ const (
 // Message is pi's AgentMessage. Content reuses goai parts so assistant messages replay
 // provider-native metadata (reasoning signatures, thought signatures) unchanged.
 type Message struct {
-	Role    Role            `json:"role"`
-	Content []provider.Part `json:"content,omitempty"`
+	Role    Role  `json:"role"`
+	Content Parts `json:"content,omitempty"`
 
 	// Assistant fields.
 	StopReason   StopReason     `json:"stopReason,omitempty"`
@@ -109,7 +109,7 @@ type ToolCall struct {
 // ToolResult is the final or partial result produced by a tool.
 type ToolResult struct {
 	// Content returned to the model. Text parts only are guaranteed to reach every provider.
-	Content []provider.Part `json:"content"`
+	Content Parts `json:"content"`
 	// Details for logs and UI rendering; never sent to the model.
 	Details any `json:"details,omitempty"`
 	// IsError reports a failure without returning an error, keeping Details for the UI.
@@ -152,16 +152,18 @@ type Tool struct {
 	Execute func(ctx context.Context, toolCallID string, args json.RawMessage, onUpdate func(ToolResult)) (ToolResult, error)
 }
 
-// BeforeToolCallResult blocks a call when Block is set.
+// BeforeToolCallResult blocks a call when Block is set. A non-nil Args replaces the call's
+// arguments for execution (not re-validated, as in pi).
 type BeforeToolCallResult struct {
 	Block     bool
 	Reason    string
 	Terminate bool
+	Args      json.RawMessage
 }
 
 // AfterToolCallResult overrides fields of an executed result; nil fields keep the original.
 type AfterToolCallResult struct {
-	Content   []provider.Part
+	Content   Parts
 	Details   any
 	IsError   *bool
 	Terminate *bool

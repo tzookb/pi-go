@@ -12,6 +12,9 @@ A Go port of the core of [pi](https://github.com/earendil-works/pi) (the agent l
 | `coding-agent/src/core/tools/*`                | `tools/*`                             |
 | `coding-agent/src/core/system-prompt.ts`       | `prompt/prompt.go`                    |
 | `resource-loader.ts` (AGENTS.md discovery)     | `prompt.LoadContextFiles`             |
+| `core/extensions/*` (ExtensionAPI, runner)     | `extension/*`                         |
+| `core/agent-session.ts`                        | `runtime/session.go`                  |
+| `main.ts` / interactive mode                   | `cli/*`                               |
 
 ## Patterns carried over
 
@@ -23,6 +26,23 @@ A Go port of the core of [pi](https://github.com/earendil-works/pi) (the agent l
 - **Safety rules.** If a turn stopped on `length`, every tool call in it fails without running, because its arguments may be truncated. A batch terminates early only when every result in it sets `Terminate`. Arguments are validated against the schema, and validation errors are returned to the model.
 - **Steering and follow-up queues.** Both default to `one-at-a-time` mode. `Continue()` on a transcript that ends with an assistant message drains the queues, the same as pi.
 - **Tools.** The tools keep pi's schemas, its 2000-line/50KB truncation, its continuation notices and its error strings. `edit` does multi-edit, fuzzy matching, uniqueness and overlap checks, and preserves BOM and CRLF. `bash` saves full output to a temp file when truncated and kills the process group on timeout or abort. `grep` and `find` use ripgrep when installed and fall back to a Go file walker.
+
+## Extensions
+
+pi's extension model is ported to Go. Extensions can be written in Go and compiled in, or run as separate processes in any language (there's a Python SDK in `sdk/python`). They can:
+
+- register tools, slash commands, flags, providers and message renderers
+- block or patch tool calls, and rewrite tool results
+- transform user input, the system prompt and the context sent to the model
+- add messages at the end of a turn and request another turn
+- ask the user questions through the UI
+
+See [EXTENSIONS.md](EXTENSIONS.md) and [PROTOCOL.md](PROTOCOL.md).
+
+```sh
+gopi -e examples/process/guard.py                 # load a process extension
+go run ./examples/custom-binary                   # gopi with Go extensions compiled in
+```
 
 ## Configuration (no default provider)
 
@@ -69,6 +89,8 @@ echo "fix lint" | gopi -p             # prompt from stdin
 
 In the interactive mode:
 
+- `/help` lists commands, including the ones extensions add. `/tools` lists or sets the active tools, and `/extensions` lists the loaded extensions.
+
 - While the agent is running, pressing Enter queues a steering message. A message starting with `>> text` is queued as a follow-up.
 - Ctrl+C aborts the current run.
 - `/reset` clears the conversation and `/quit` exits.
@@ -99,6 +121,6 @@ a.WaitForIdle()
 
 - **Image attachments.** goai tool results are text-only.
 - **Sessions.** There's no JSONL session save or resume, and no session tree or compaction.
-- **Pi's extension system.** Extensions, skills, prompt templates, themes, packages, MCP, the TUI, RPC mode and OAuth logins are not included.
+- **Other pi features.** Skills, prompt templates, themes, packages, MCP, the TUI, RPC mode and OAuth logins are not included. EXTENSIONS.md lists the pi extension events that aren't ported yet.
 - **Model catalog.** There's no model catalog, cost tracking or tool-declaration diffing inside the transcript. Tools are sent with every request.
 - **Edit fuzzy matching.** It skips NFKC normalization, to avoid pulling in `golang.org/x/text`.
